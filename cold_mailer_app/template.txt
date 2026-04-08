@@ -1,0 +1,17 @@
+SUBJECT: Internship interest - {company}
+
+Hi {name},
+
+I'm {sender_name}, a {sender_year} {sender_branch} student at {sender_college}.
+I came across {company} and was genuinely impressed by what you're building
+in the {industry} space.
+
+I'm actively looking for a summer internship in Bangalore and would love to
+explore if there's an opportunity to contribute at {company}. I've attached
+my resume for your reference.
+
+Would you be open to a quick 15-minute call this week?
+
+Best,
+{sender_name}
+{sender_college}

@@ -1,0 +1,6 @@
+.env
+*.db
+__pycache__
+resume.pdf
+*.pyc
+.DS_Store

@@ -1,0 +1,11 @@
+SUBJECT: Re: Internship interest - {company}
+
+Hi {name},
+
+Just following up on my previous email about a potential internship at {company}.
+I understand you're busy - even a quick pointer to the right person would
+mean a lot.
+
+Best,
+{sender_name}
+{sender_college}
