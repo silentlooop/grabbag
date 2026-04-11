@@ -116,11 +116,126 @@ EC2 Instance Running 24/7:
 
 ---
 
+## Understanding Key Pairs (Theory)
+
+### What Are Key Pairs?
+
+A **key pair** is a security mechanism that allows you to securely connect to your AWS instance without needing a password. It works using **public-key cryptography** (like a digital lock and key).
+
+#### Simple Analogy
+
+```
+Password Login (Less Secure):
+  You: "It's me, let me in!"
+  AWS: "Enter your password"
+  ❌ Problem: Hackers can guess passwords
+
+Key Pair Login (Very Secure):
+  You: *present private key*
+  AWS: *verifies it matches public key*
+  ✅ Cryptographically impossible to crack
+```
+
+#### How It Works
+
+AWS creates **two keys**:
+
+1. **Public Key** (stored on AWS server)
+   - AWS keeps this on the instance
+   - Like a mailbox lock
+
+2. **Private Key** (only you have, download as `.pem` file)
+   - You keep this safe on your Mac
+   - Like the mailbox key
+
+When you SSH in, you provide your private key, AWS verifies it matches the public key, and grants access.
+
+---
+
+### RSA vs ED25519: Two Different Algorithms
+
+When creating a key pair, AWS offers two **methods/algorithms** to generate the keys. They do the same job, just using different math:
+
+#### RSA (Recommended for you)
+
+- **Age:** 1977 (proven, traditional)
+- **How it works:** Based on factoring large prime numbers
+- **Key size:** 2048-4096 bits (larger files)
+- **Security:** ✅ Very secure
+- **Compatibility:** Works everywhere (older systems, tools, etc.)
+- **Good for:** First-time AWS users, maximum compatibility
+
+**Example RSA private key:**
+```
+-----BEGIN RSA PRIVATE KEY-----
+MIIEpAIBAAKCAQEA1234567890abcdefghijklmnop...
+[long encrypted text]
+-----END RSA PRIVATE KEY-----
+```
+
+#### ED25519
+
+- **Age:** 2011 (newer)
+- **How it works:** Based on elliptic curve cryptography
+- **Key size:** 256 bits (tiny files)
+- **Security:** ✅ Even more secure than RSA
+- **Speed:** Faster than RSA
+- **Compatibility:** Requires newer SSH tools
+- **Good for:** Modern infrastructure, better performance
+
+**Example ED25519 private key:**
+```
+-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUtbm9uZS1ub25lAA...
+[shorter encrypted text]
+-----END OPENSSH PRIVATE KEY-----
+```
+
+---
+
+### Which Should You Choose?
+
+| Your Situation | Recommendation | Why |
+|---|---|---|
+| **First AWS deployment** | RSA ✅ | More compatible, widely supported |
+| **Tight deadline** | RSA ✅ | Less chance of compatibility issues |
+| **Modern setup** | ED25519 | Newer, faster, smaller |
+| **Need to use old servers** | RSA ✅ | Guaranteed to work everywhere |
+
+**For coldmailer: Use RSA** - it's more compatible and you don't need the extra performance of ED25519.
+
+---
+
+### Keeping Your Private Key Safe
+
+**IMPORTANT: Your `.pem` file is sensitive!**
+
+```bash
+# Do this:
+✅ Download and keep it safe (e.g., ~/Downloads/)
+✅ Use: chmod 400 coldmailer-key.pem
+✅ Back it up in a safe location
+
+# Never do this:
+❌ Upload to GitHub
+❌ Email to yourself
+❌ Commit to git
+❌ Share with anyone
+❌ Forget where you saved it (you'll lose access to your instance!)
+```
+
+If you lose your private key:
+- You **cannot SSH into the instance**
+- You'll need to terminate the instance and create a new one
+- That's why AWS recommends: *"Download the key pair before continuing"* - you can't download it again!
+
+---
+
 ## Step-by-Step Setup
 
 ### Prerequisites
 - AWS account (free tier)
-- SSH key pair (AWS generates this)
+- SSH key pair (AWS generates this - see theory section above)
 - Your coldmailer code ready
 - Terminal/SSH client (Mac has this built-in)
 
@@ -157,12 +272,22 @@ EC2 Instance Running 24/7:
 5. Click **Launch**
 
 #### 2.3 Create Key Pair
-When prompted:
+
+When prompted to create a key pair:
+
 1. Click **Create a new key pair**
-2. Name it: `coldmailer-key`
-3. Click **Download Key Pair**
-4. Save it somewhere safe (e.g., `~/Downloads/coldmailer-key.pem`)
-5. Click **Launch Instances**
+2. **Name it:** `coldmailer-key`
+3. **Select key pair type:**
+   - **RSA** ✅ (recommended - see [Understanding Key Pairs](#understanding-key-pairs-theory) section above)
+   - ED25519 (also works, but RSA is more compatible)
+4. Click **Create key pair**
+5. **Download Key Pair** - Your browser will automatically download `coldmailer-key.pem`
+6. **Save it somewhere safe:** 
+   - Recommended: `~/Downloads/coldmailer-key.pem` (your Mac)
+   - Do NOT lose this file! You cannot download it again from AWS.
+7. Click **Launch Instances**
+
+**⚠️ Important:** Keep your `.pem` file safe and never share it. See [Keeping Your Private Key Safe](#keeping-your-private-key-safe) above.
 
 **Wait 2-3 minutes for instance to start**
 
@@ -205,31 +330,36 @@ Congratulations! You're now on your AWS instance! 🎉
 
 ---
 
-### Step 4: Install Dependencies
+### Step 4: Install Docker
 
 On your AWS instance terminal, run:
 
 ```bash
 # Update system packages
 sudo apt update
-sudo apt upgrade -y
 
-# Install Python and pip
-sudo apt install python3 python3-pip -y
+# Install Docker and Docker Compose
+sudo apt install docker.io docker-compose -y
 
-# Install git
-sudo apt install git -y
+# Add ubuntu user to docker group (so you don't need sudo every time)
+sudo usermod -aG docker ubuntu
 
-# Verify installations
-python3 --version
-pip3 --version
+# Verify Docker installation
+docker --version
+docker-compose --version
+```
+
+**Log out and back in for group changes to take effect:**
+```bash
+exit  # Logout
+ssh -i ~/Downloads/coldmailer-key.pem ubuntu@YOUR_INSTANCE_IP  # Log back in
 ```
 
 **Time:** 5 minutes
 
 ---
 
-### Step 5: Clone coldmailer & Install Requirements
+### Step 5: Clone coldmailer & Build Docker Image
 
 On AWS instance terminal:
 
@@ -241,20 +371,50 @@ cd ~
 git clone https://github.com/YOUR_USERNAME/cold_mailer_app.git
 cd cold_mailer_app
 
-# Install Python dependencies
-pip3 install -r requirements.txt
+# Build the Docker image
+docker build -t coldmailer .
+
+# Verify image was created
+docker images | grep coldmailer
 ```
 
-**Time:** 3 minutes
+You should see something like:
+```
+REPOSITORY    TAG       IMAGE ID      CREATED       SIZE
+coldmailer    latest    a1b2c3d4e5f   5 seconds ago 150MB
+```
+
+**Time:** 3 minutes (depends on internet speed)
 
 ---
 
-### Step 6: Configure .env
+### Step 6: Upload Files to AWS Instance
+
+Before configuring, upload your files from Mac to AWS instance:
+
+```bash
+# On your Mac (in the project directory):
+
+# Upload cold_mailing_list.csv
+scp -i ~/Downloads/coldmailer-key.pem cold_mailing_list.csv ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/
+
+# Upload resume.pdf
+scp -i ~/Downloads/coldmailer-key.pem resume.pdf ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/
+```
+
+Replace `YOUR_INSTANCE_IP` with your actual IP from Step 2.4
+
+**Time:** 2 minutes
+
+---
+
+### Step 7: Configure .env
 
 On AWS instance:
 
 ```bash
 # Copy example to .env
+cd ~/cold_mailer_app
 cp .env.example .env
 
 # Edit .env with your credentials
@@ -269,6 +429,7 @@ In nano editor:
    - SENDER_NAME
    - SENDER_BRANCH
    - SENDER_YEAR
+   - (Other optional settings as needed)
 2. Press `Ctrl+X`
 3. Press `Y`
 4. Press `Enter`
@@ -277,37 +438,34 @@ In nano editor:
 
 ---
 
-### Step 7: Upload Initial CSV & Resume
-
-On your Mac (not AWS), upload files:
-
-```bash
-# Upload cold_mailing_list.csv
-scp -i ~/Downloads/coldmailer-key.pem cold_mailing_list.csv ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/
-
-# Upload resume.pdf
-scp -i ~/Downloads/coldmailer-key.pem resume.pdf ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/
-```
-
-**Time:** 2 minutes
-
----
-
-### Step 8: Start Polling Loop (Background)
+### Step 8: Start Docker Container (Background)
 
 On AWS instance terminal:
 
 ```bash
 cd ~/cold_mailer_app
 
-# Start polling loop in background
-nohup python3 main.py > coldmailer.log 2>&1 &
+# Start the container in background (detached mode)
+docker run -d --name coldmailer --restart unless-stopped \
+  --env-file .env \
+  -v $(pwd)/resume.pdf:/app/resume.pdf \
+  -v $(pwd)/cold_mailing_list.csv:/app/cold_mailing_list.csv \
+  -v $(pwd)/coldmailer.db:/app/coldmailer.db \
+  coldmailer
 
 # Verify it's running
-ps aux | grep python
+docker ps
 
-# You should see the python process listed
+# You should see 'coldmailer' container listed with status 'Up'
 ```
+
+**What this does:**
+- `-d` = Run in background
+- `--name coldmailer` = Name the container
+- `--restart unless-stopped` = Auto-restart if crashes
+- `--env-file .env` = Load your environment variables
+- `-v` = Mount volumes (files persist on host)
+- `coldmailer` = Use the image we built in Step 5
 
 **Time:** 1 minute
 
@@ -315,11 +473,14 @@ ps aux | grep python
 
 ### Step 9: Test It
 
-On AWS instance:
+Check that the container is running and working:
 
 ```bash
-# Check logs
-tail -f coldmailer.log
+# View container status
+docker ps
+
+# View logs (real-time)
+docker logs -f coldmailer
 
 # You should see:
 # [INFO] coldmailer initialised - db: coldmailer.db
@@ -329,7 +490,7 @@ tail -f coldmailer.log
 
 Press `Ctrl+C` to exit log viewer.
 
-Polling loop is now **running 24/7!** ✓
+**Polling loop is now running 24/7!** ✓
 
 **Time:** 2 minutes
 
@@ -337,49 +498,68 @@ Polling loop is now **running 24/7!** ✓
 
 ## Maintenance
 
+### Checking Container Status
+
+```bash
+# Check if container is running
+docker ps
+
+# See all containers (including stopped ones)
+docker ps -a
+
+# Get container stats (CPU, memory usage)
+docker stats coldmailer
+```
+
 ### Checking Logs
 
 ```bash
 # View last 20 lines
-tail -20 ~/cold_mailer_app/coldmailer.log
+docker logs --tail 20 coldmailer
 
-# View live logs (press Ctrl+C to stop)
-tail -f ~/cold_mailer_app/coldmailer.log
+# View live logs with timestamps (press Ctrl+C to stop)
+docker logs -f --timestamps coldmailer
 
 # View all logs
-cat ~/cold_mailer_app/coldmailer.log
+docker logs coldmailer
 ```
 
 ### Checking Database
 
 ```bash
-cd ~/cold_mailer_app
-
 # View all leads
-sqlite3 coldmailer.db "SELECT name, email, status FROM leads;"
+docker exec coldmailer sqlite3 coldmailer.db "SELECT name, email, status FROM leads;"
 
 # View replied leads only
-sqlite3 coldmailer.db "SELECT name, email, replied_at FROM leads WHERE status = 'replied';"
+docker exec coldmailer sqlite3 coldmailer.db "SELECT name, email, replied_at FROM leads WHERE status = 'replied';"
 
 # View stats
-sqlite3 coldmailer.db "SELECT COUNT(*) as total, SUM(CASE WHEN status = 'replied' THEN 1 ELSE 0 END) as replied FROM leads;"
+docker exec coldmailer sqlite3 coldmailer.db "SELECT COUNT(*) as total, SUM(CASE WHEN status = 'replied' THEN 1 ELSE 0 END) as replied FROM leads;"
 ```
 
-### Restarting Polling Loop
+### Restarting Container
 
 If you need to restart:
 
 ```bash
 cd ~/cold_mailer_app
 
-# Kill existing process
-pkill -f "python3 main.py"
+# Stop the container
+docker stop coldmailer
 
-# Start again
-nohup python3 main.py > coldmailer.log 2>&1 &
+# Remove the old container
+docker rm coldmailer
+
+# Start it again
+docker run -d --name coldmailer --restart unless-stopped \
+  --env-file .env \
+  -v $(pwd)/resume.pdf:/app/resume.pdf \
+  -v $(pwd)/cold_mailing_list.csv:/app/cold_mailing_list.csv \
+  -v $(pwd)/coldmailer.db:/app/coldmailer.db \
+  coldmailer
 
 # Verify
-ps aux | grep python
+docker ps
 ```
 
 ### Stopping Instance
@@ -415,33 +595,37 @@ Save this as a shortcut. Replace `YOUR_INSTANCE_IP` with your actual IP.
 # John,john@company.com,Company,Industry
 # ...
 
-# Upload to AWS
+# Upload to AWS (replaces existing CSV)
 scp -i ~/Downloads/coldmailer-key.pem new_batch.csv ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/cold_mailing_list.csv
 ```
 
 **On AWS (via SSH):**
 ```bash
 cd ~/cold_mailer_app
-python3 main.py
+
+# Run the app inside the container
+docker exec -it coldmailer python main.py
+
 # Select [1] Import leads
 # Select [2] Send initial emails
 # Select [7] Quit
 ```
 
-Polling keeps running! ✓
+**Container keeps running in background!** ✓ Polling never stops.
 
 ---
 
-### 3. Check Polling Status
+### 3. Check Container Status
 
 ```bash
-# Check if process is running
-ps aux | grep python
+# Check if container is running
+docker ps
 
-# View live logs
-tail -f ~/cold_mailer_app/coldmailer.log
+# View live logs (press Ctrl+C to exit)
+docker logs -f coldmailer
 
-# Press Ctrl+C to exit
+# View container stats (CPU, memory)
+docker stats coldmailer
 ```
 
 ---
@@ -452,10 +636,10 @@ tail -f ~/cold_mailer_app/coldmailer.log
 cd ~/cold_mailer_app
 
 # Quick stats
-sqlite3 coldmailer.db "SELECT COUNT(*) as total, SUM(CASE WHEN status = 'replied' THEN 1 ELSE 0 END) as replied FROM leads;"
+docker exec coldmailer sqlite3 coldmailer.db "SELECT COUNT(*) as total, SUM(CASE WHEN status = 'replied' THEN 1 ELSE 0 END) as replied FROM leads;"
 
-# See all leads
-sqlite3 coldmailer.db "SELECT name, email, status, sent_at, replied_at FROM leads;"
+# See all leads with details
+docker exec coldmailer sqlite3 coldmailer.db "SELECT name, email, status, sent_at, replied_at FROM leads;"
 ```
 
 ---
@@ -468,30 +652,48 @@ cd ~/cold_mailer_app
 # Pull latest from GitHub
 git pull origin main
 
-# Restart polling loop
-pkill -f "python3 main.py"
-nohup python3 main.py > coldmailer.log 2>&1 &
+# Rebuild Docker image with new code
+docker build -t coldmailer .
+
+# Restart container with new image
+docker stop coldmailer
+docker rm coldmailer
+
+docker run -d --name coldmailer --restart unless-stopped \
+  --env-file .env \
+  -v $(pwd)/resume.pdf:/app/resume.pdf \
+  -v $(pwd)/cold_mailing_list.csv:/app/cold_mailing_list.csv \
+  -v $(pwd)/coldmailer.db:/app/coldmailer.db \
+  coldmailer
+
+# Verify it's running
+docker ps
 ```
 
 ---
 
-### 6. Upload New Files
+### 6. Update Files (Resume, CSV, etc.)
 
 ```bash
-# From your Mac, upload any file
-scp -i ~/Downloads/coldmailer-key.pem LOCAL_FILE ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/
-
-# Example: new resume
+# From your Mac, upload new files
 scp -i ~/Downloads/coldmailer-key.pem resume_v2.pdf ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/resume.pdf
+
+# Or upload new lead CSV
+scp -i ~/Downloads/coldmailer-key.pem new_leads.csv ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/cold_mailing_list.csv
+
+# Files are automatically available to container (mounted volumes)
 ```
 
 ---
 
-### 7. Download Logs (Backup)
+### 7. Export Database Backup
 
 ```bash
-# On your Mac
-scp -i ~/Downloads/coldmailer-key.pem ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/coldmailer.log ./coldmailer_backup.log
+# On your Mac, backup the database
+scp -i ~/Downloads/coldmailer-key.pem ubuntu@YOUR_INSTANCE_IP:~/cold_mailer_app/coldmailer.db ./coldmailer_backup.db
+
+# Or view specific data
+ssh -i ~/Downloads/coldmailer-key.pem ubuntu@YOUR_INSTANCE_IP "cd ~/cold_mailer_app && docker exec coldmailer sqlite3 coldmailer.db 'SELECT name, email, status FROM leads;'"
 ```
 
 ---
@@ -531,18 +733,49 @@ ssh-coldmailer
 
 ---
 
-### Issue: Process Not Running
+### Issue: Container Not Running
 
-**Problem:** `ps aux | grep python` shows nothing
+**Problem:** `docker ps` shows nothing or container is not running
 
 **Solution:**
 ```bash
-# Check logs for errors
-tail -100 ~/cold_mailer_app/coldmailer.log
+# Check all containers (including stopped)
+docker ps -a
 
-# Restart
-nohup python3 main.py > coldmailer.log 2>&1 &
-ps aux | grep python  # Verify
+# View container logs to see error
+docker logs coldmailer
+
+# Restart container
+docker start coldmailer
+
+# Or if needed, rebuild and run:
+cd ~/cold_mailer_app
+docker build -t coldmailer .
+docker run -d --name coldmailer --restart unless-stopped \
+  --env-file .env \
+  -v $(pwd)/resume.pdf:/app/resume.pdf \
+  -v $(pwd)/cold_mailing_list.csv:/app/cold_mailing_list.csv \
+  -v $(pwd)/coldmailer.db:/app/coldmailer.db \
+  coldmailer
+```
+
+---
+
+### Issue: "Permission denied" when running Docker
+
+**Problem:** `docker: permission denied while trying to connect to Docker daemon`
+
+**Solution:**
+```bash
+# Check if you added user to docker group
+groups ubuntu
+
+# If docker not listed, add it:
+sudo usermod -aG docker ubuntu
+
+# Log out and back in
+exit
+ssh -i ~/Downloads/coldmailer-key.pem ubuntu@YOUR_INSTANCE_IP
 ```
 
 ---
@@ -560,20 +793,18 @@ ps aux | grep python  # Verify
 
 ### Issue: Database Locked Error
 
-**Problem:** "database is locked"
+**Problem:** "database is locked" in logs
 
 **Solution:**
 ```bash
 cd ~/cold_mailer_app
 
-# Kill process
-pkill -f "python3 main.py"
+# Restart the container (cleanly stops and restarts)
+docker restart coldmailer
 
-# Wait 5 seconds
-sleep 5
-
-# Restart
-nohup python3 main.py > coldmailer.log 2>&1 &
+# Verify it's running
+docker ps
+docker logs -f coldmailer
 ```
 
 ---
@@ -603,15 +834,17 @@ def lambda_handler(event, context):
 
 ---
 
-## Summary
+## Summary (Docker Commands)
 
 | Task | Command | When |
 |------|---------|------|
 | SSH in | `ssh -i ~/Downloads/coldmailer-key.pem ubuntu@IP` | Always first |
-| Send new batch | Upload CSV, run `python3 main.py`, select [1] [2] [7] | Whenever you have new leads |
-| Check status | `tail -f coldmailer.log` | When debugging |
-| Check database | `sqlite3 coldmailer.db "SELECT..."` | To see results |
-| Restart polling | `pkill -f python3` then `nohup python3 main.py...` | If it crashes |
+| Check status | `docker ps` | To verify container is running |
+| View logs | `docker logs -f coldmailer` | When debugging |
+| Send new batch | `scp` CSV, then `docker exec -it coldmailer python main.py` | Whenever you have new leads |
+| Check database | `docker exec coldmailer sqlite3 coldmailer.db "SELECT..."` | To see results |
+| Restart container | `docker restart coldmailer` | If it crashes |
+| Rebuild image | `docker build -t coldmailer .` (after code changes) | When updating code |
 | Stop instance | AWS Dashboard → Stop | To save money |
 
 ---
