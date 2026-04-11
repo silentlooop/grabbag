@@ -1,0 +1,15 @@
+.git
+.gitignore
+.DS_Store
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.env
+.env.example
+coldmailer.db
+*.db
+.claude/
+.pytest_cache/
+venv/
+env/

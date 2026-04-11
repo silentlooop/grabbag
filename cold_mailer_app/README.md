@@ -12,18 +12,98 @@ A Python cold email internship outreach tool for IITB students. Automates sendin
 
 ## Installation
 
+Choose one of the two installation methods below:
+
+### Option 1: Traditional Installation (macOS/Linux/Windows)
+
 1. Clone the repository:
 ```bash
 git clone <repository_url>
 cd cold_mailer_app
 ```
 
-2. Install dependencies:
+2. Create a virtual environment (optional but recommended):
+```bash
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+```
+
+3. Install dependencies:
 ```bash
 pip install -r requirements.txt
 ```
 
-3. Setup steps:
+4. Setup steps (see below)
+
+### Option 2: Docker Installation
+
+If you have Docker installed, you can run coldmailer in a containerized environment. This ensures consistency across different machines and simplifies deployment.
+
+#### Prerequisites for Docker:
+- Docker and Docker Compose installed ([get Docker here](https://docs.docker.com/get-docker/))
+- No need to install Python locally
+
+#### Quick Start with Docker:
+
+1. Clone the repository:
+```bash
+git clone <repository_url>
+cd cold_mailer_app
+```
+
+2. Create `.env` and add your configuration (see setup steps below)
+
+3. Place your `resume.pdf` in the project root
+
+4. Create/edit `cold_mailing_list.csv` with your leads
+
+5. Build and run the Docker container:
+```bash
+docker build -t coldmailer .
+docker run -it --env-file .env \
+  -v $(pwd)/resume.pdf:/app/resume.pdf \
+  -v $(pwd)/cold_mailing_list.csv:/app/cold_mailing_list.csv \
+  -v $(pwd)/coldmailer.db:/app/coldmailer.db \
+  coldmailer
+```
+
+**Or use Docker Compose** (recommended):
+
+Create a `docker-compose.yml` file in the project root:
+
+```yaml
+version: '3.8'
+
+services:
+  coldmailer:
+    build: .
+    container_name: coldmailer
+    env_file: .env
+    volumes:
+      - ./resume.pdf:/app/resume.pdf
+      - ./cold_mailing_list.csv:/app/cold_mailing_list.csv
+      - ./coldmailer.db:/app/coldmailer.db
+      - ./logs:/app/logs
+    stdin_open: true
+    tty: true
+```
+
+Then simply run:
+```bash
+docker-compose up
+```
+
+To stop: `docker-compose down`
+
+**Note on iMessage notifications with Docker:**
+- iMessage notifications will not work inside a Docker container running on Linux or non-macOS systems (as they require AppleScript on macOS)
+- If you need notifications, run the tool directly on macOS instead, or consider using an alternative notification method (Telegram, email, etc.) in future versions
+
+**For detailed Docker setup and advanced deployment options, see [DOCKER_SETUP.md](./DOCKER_SETUP.md).**
+
+---
+
+## Setup Steps
 
 ### a. Create .env file
 
@@ -369,6 +449,48 @@ Notes:
 - No role/title column
 - Email must be unique (duplicates are skipped)
 - First name is extracted from the name field automatically using split()[0]
+
+## Deployment
+
+### AWS EC2 Deployment
+
+For detailed AWS setup instructions, see [AWS_SETUP.md](./AWS_SETUP.md).
+
+### Docker Deployment to AWS
+
+You can deploy the Docker container to AWS using several options:
+
+#### Option 1: EC2 Instance with Docker
+
+1. Launch an EC2 instance (Ubuntu 22.04 LTS)
+2. Install Docker:
+```bash
+sudo apt update
+sudo apt install docker.io -y
+sudo usermod -aG docker ubuntu
+```
+
+3. Clone the repo and build:
+```bash
+git clone <repository_url>
+cd cold_mailer_app
+docker build -t coldmailer .
+docker run -d --restart unless-stopped --env-file .env \
+  -v $(pwd)/resume.pdf:/app/resume.pdf \
+  -v $(pwd)/cold_mailing_list.csv:/app/cold_mailing_list.csv \
+  -v $(pwd)/coldmailer.db:/app/coldmailer.db \
+  coldmailer
+```
+
+#### Option 2: AWS ECS (Elastic Container Service)
+
+For scalable production deployments, push your Docker image to AWS ECR and deploy via ECS.
+
+#### Option 3: AWS App Runner
+
+AWS App Runner can deploy directly from your Docker image with minimal configuration.
+
+---
 
 ## Architecture
 

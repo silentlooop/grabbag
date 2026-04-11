@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  coldmailer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: coldmailer
+    env_file: .env
+    volumes:
+      - ./resume.pdf:/app/resume.pdf
+      - ./cold_mailing_list.csv:/app/cold_mailing_list.csv
+      - ./coldmailer.db:/app/coldmailer.db
+      - ./logs:/app/logs
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    # Uncomment for production to run in background
+    # detach: true
